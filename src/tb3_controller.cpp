@@ -19,6 +19,7 @@ TB3Controller::TB3Controller() : Node("tb3_controller")
     tf_listener = std::make_shared<tf2_ros::TransformListener>(*tf_buffer);
 
     map_subscriber = this->create_subscription<nav_msgs::msg::OccupancyGrid>("map", 10, std::bind(&TB3Controller::map_callback, this, _1));
+    scan_subscriber = this->create_subscription<sensor_msgs::msg::LaserScan>("scan", 10, std::bind(&TB3Controller::scan_callback, this, _1));
     offset_subscriber = this->create_subscription<capstone_design_interfaces::msg::OffsetInfo>("/offset", 10, std::bind(&TB3Controller::offset_callback, this, _1));
     information_subscriber = this->create_subscription<capstone_design_interfaces::msg::Info>("/information", 10, std::bind(&TB3Controller::information_callback, this, _1));
 
@@ -96,8 +97,7 @@ void TB3Controller::cmd_timer_callback()
 
 Goal TB3Controller::goal_selector()
 {
-    double min_dist = std::numeric_limits<double>::max();
-    double candidate_min_dist = std::numeric_limits<double>::max();
+    double min_cost = std::numeric_limits<double>::max();
 
     Goal goal;
     Goal candidate;
@@ -119,34 +119,65 @@ Goal TB3Controller::goal_selector()
         }
 
         double distance = std::sqrt((frontier.x - state.x) * (frontier.x - state.x) + (frontier.y - state.y) * (frontier.y - state.y));
-        // if (distance < min_dist)
-        // {
-        //     goal = frontier;
-        //     min_dist = distance;
-        // }
-
-        if (distance < candidate_min_dist)
+        double other_distance = std::sqrt((frontier.x - other_state.x) * (frontier.x - other_state.x) + (frontier.y - other_state.y) * (frontier.y - other_state.y));
+        double cost = distance - other_distance;
+        if (cost < min_cost)
         {
-            if (distance < min_dist)
-            {
-                candidate = goal;
-                candidate_min_dist = min_dist;
-                goal = frontier;
-                min_dist = distance;
-            }
-            else
-            {
-                candidate = frontier;
-                candidate_min_dist = distance;
-            }
+            goal = frontier;
+            min_cost = cost;
         }
     }
-    double other_distance = std::sqrt((goal.x - other_state.x) * (goal.x - other_state.x) + (goal.y - other_state.y) * (goal.y - other_state.y));
-    if (other_distance < min_dist)
-        goal = candidate;
-
     return goal;
 }
+
+// Goal TB3Controller::goal_selector()
+// {
+//     double min_dist = std::numeric_limits<double>::max();
+//     double candidate_min_dist = std::numeric_limits<double>::max();
+
+//     Goal goal;
+//     Goal candidate;
+
+//     if (frontiers.empty())
+//     {
+//         comeback_flag = true;
+//         return goal;
+//     }
+
+//     for (size_t i = 0; i < frontiers.size(); i++)
+//     {
+//         Goal frontier = frontiers[i];
+
+//         if (!goal_checker(frontier))
+//         {
+//             std::cout << "goal is on obstacles (" << frontier.x << ", " << frontier.y << ")" << std::endl;
+//             continue;
+//         }
+
+//         double distance = std::sqrt((frontier.x - state.x) * (frontier.x - state.x) + (frontier.y - state.y) * (frontier.y - state.y));
+
+//         if (distance < candidate_min_dist)
+//         {
+//             if (distance < min_dist)
+//             {
+//                 candidate = goal;
+//                 candidate_min_dist = min_dist;
+//                 goal = frontier;
+//                 min_dist = distance;
+//             }
+//             else
+//             {
+//                 candidate = frontier;
+//                 candidate_min_dist = distance;
+//             }
+//         }
+//     }
+//     double other_distance = std::sqrt((goal.x - other_state.x) * (goal.x - other_state.x) + (goal.y - other_state.y) * (goal.y - other_state.y));
+//     if (other_distance < min_dist)
+//         goal = candidate;
+
+//     return goal;
+// }
 
 bool TB3Controller::goal_checker(const Goal goal)
 {
@@ -173,6 +204,38 @@ bool TB3Controller::goal_checker(const Goal goal)
         }
     }
     return true;
+}
+
+void TB3Controller::scan_callback(const sensor_msgs::msg::LaserScan::SharedPtr msg)
+{
+    Obs obstacles;
+
+    double angle = msg->angle_min;
+
+    double cos_theta = std::cos(state.theta);
+    double sin_theta = std::sin(state.theta);
+    for (size_t i = 0; i < msg->ranges.size(); i++)
+    {
+        double r = msg->ranges[i];
+
+        if (!std::isfinite(r) || r < msg->range_min || r > obstacle_check_radius)
+        {
+            angle += msg->angle_increment;
+            continue;
+        }
+
+        double obs_x = r * std::cos(angle);
+        double obs_y = r * std::sin(angle);
+
+        State obstacle;
+        obstacle.x = state.x + cos_theta * obs_x - sin_theta * obs_y;
+        obstacle.y = state.y + sin_theta * obs_x + cos_theta * obs_y;
+
+        obstacles.push_back(obstacle);
+
+        angle += msg->angle_increment;
+    }
+    dwa.obstacles = obstacles;
 }
 
 double TB3Controller::distance_calculator(const State &state, const Goal &goal)

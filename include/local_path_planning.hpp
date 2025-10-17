@@ -7,6 +7,7 @@
 #include <cmath>
 
 typedef nav_msgs::msg::OccupancyGrid Map;
+typedef std::vector<State> Obs;
 
 class LocalPathPlanning
 {
@@ -18,6 +19,7 @@ public:
     State state;
     Goal goal;
     Map map;
+    Obs obstacles;
 
 private:
     double cost_calculator(const Velocity vel);
@@ -40,7 +42,7 @@ private:
     const double w_res = 0.01;
 
     const double EPSILON = 1e-3;
-    const int obstacle_check_radius = 20;
+    const double obstacle_check_radius = 1.0;
 };
 
 #endif

@@ -15,17 +15,20 @@
 #include "global_path_planning.hpp"
 #include "local_path_planning.hpp"
 #include <cmath>
+#include <sensor_msgs/msg/laser_scan.hpp>
 
 typedef std::string String;
 typedef rclcpp::TimerBase::SharedPtr Timer;
 typedef std::unique_ptr<tf2_ros::Buffer> Buffer;
 typedef std::shared_ptr<tf2_ros::TransformListener> Listener;
 typedef rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr MapSub;
+typedef rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr ScanSub;
 typedef rclcpp::Subscription<capstone_design_interfaces::msg::OffsetInfo>::SharedPtr OffSub;
 typedef rclcpp::Subscription<capstone_design_interfaces::msg::Info>::SharedPtr FrontierSub;
 typedef rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr CmdPub;
 typedef rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr MarkerPub;
 typedef std::vector<Goal> Frontiers;
+typedef std::vector<State> Obs;
 typedef geometry_msgs::msg::Twist CmdVel;
 
 class TB3Controller : public rclcpp::Node
@@ -37,6 +40,7 @@ private:
     void tf_timer_callback();
     void cmd_timer_callback();
 
+    void scan_callback(const sensor_msgs::msg::LaserScan::SharedPtr msg);
     void map_callback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg);
     void offset_callback(const capstone_design_interfaces::msg::OffsetInfo::SharedPtr msg);
     void information_callback(const capstone_design_interfaces::msg::Info::SharedPtr msg);
@@ -50,6 +54,7 @@ private:
     bool tf_flag = false, map_flag = false, offset_flag = false, frontier_flag = false, comeback_flag = false;
 
     const int obstacle_radius = 10;
+    const double obstacle_check_radius = 1.5;
 
     State state;
     State other_state;
@@ -66,6 +71,7 @@ private:
     Buffer tf_buffer;
     Listener tf_listener;
     MapSub map_subscriber;
+    ScanSub scan_subscriber;
     OffSub offset_subscriber;
     FrontierSub information_subscriber;
     CmdPub cmd_publisher;

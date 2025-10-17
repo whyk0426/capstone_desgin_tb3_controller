@@ -30,7 +30,6 @@ Velocity LocalPathPlanning::optimal_velocity(const Velocity vel, const Goal goal
             }
         }
     }
-
     return opt_vel;
 }
 
@@ -58,8 +57,6 @@ double LocalPathPlanning::cost_calculator(const Velocity vel)
         if (obs_cost > obstacle_cost)
             obstacle_cost = obs_cost;
     }
-    // if (obstacle_cost != 0.0)
-    //     std::cout << std::fixed << std::setprecision(2) << "goal: " << cost_goal(simul_state) << "/" << "obs: " << obstacle_cost << std::endl;
     return (goal_weight * cost_goal(simul_state) + obs_weight * obstacle_cost + vel_weight * cost_vel(vel));
 }
 
@@ -73,36 +70,18 @@ double LocalPathPlanning::cost_goal(const State position)
 
 double LocalPathPlanning::cost_obs(const State position)
 {
-    double closest_obs_distance = std::numeric_limits<double>::max();
+    double closest_obs_distance = obstacle_check_radius;
 
-    GridState robot;
-
-    robot.x = static_cast<int>(std::floor((position.x - map.info.origin.position.x) / map.info.resolution));
-    robot.y = static_cast<int>(std::floor((position.y - map.info.origin.position.y) / map.info.resolution));
-
-    for (int y = robot.y - obstacle_check_radius; y <= robot.y + obstacle_check_radius; y++)
+    for (int i = 0; i < obstacles.size(); i++)
     {
-        for (int x = robot.x - obstacle_check_radius; x <= robot.x + obstacle_check_radius; x++)
-        {
-            if ((robot.x - x) * (robot.x - x) + (robot.y - y) * (robot.y - y) > obstacle_check_radius * obstacle_check_radius)
-                continue;
+        double dx = obstacles[i].x - position.x;
+        double dy = obstacles[i].y - position.y;
+        double obs_distance = std::sqrt(dx * dx + dy * dy);
 
-            size_t index = y * map.info.width + x;
-            if (index >= map.data.size())
-                continue;
-            if (map.data[index] > 50)
-            {
-                double dx = (map.info.origin.position.x + x * map.info.resolution) - position.x;
-                double dy = (map.info.origin.position.y + y * map.info.resolution) - position.y;
-                double obs_distance = std::sqrt(dx * dx + dy * dy);
-
-                if (obs_distance < closest_obs_distance)
-                    closest_obs_distance = obs_distance;
-            }
-        }
+        if (obs_distance < closest_obs_distance)
+            closest_obs_distance = obs_distance;
     }
-
-    return 1.0 / (closest_obs_distance + 1e-6);
+    return (closest_obs_distance == obstacle_check_radius) ? 0.0 : (1.0 / (closest_obs_distance + 1e-6));
 }
 
 double LocalPathPlanning::cost_vel(const Velocity vel)
